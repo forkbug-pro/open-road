@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Open Road - Admin Passwords</title>
+<title>GTA 10 - Admin Passwords</title>
 <style>
   :root { --bg: #0d1118; --card: #151b26; --line: #2a3447; --txt: #e8ecf4; --dim: #8a94a8; --acc: #2a5bd7; --good: #8ff0a4; --bad: #ff8d7a; }
   * { box-sizing: border-box; }
@@ -29,7 +29,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>OPEN ROAD ADMIN</h1>
+  <h1>GTA 10 ADMIN</h1>
   <div class="sub">Manage the passwords that unlock the in-game admin panel. <a class="play" href="./">OPEN THE GAME &rarr;</a></div>
 
   <div class="card" id="login">
@@ -59,6 +59,19 @@
     </div>
 
     <div class="card">
+      <h2>AI CHARACTERS (GROQ)</h2>
+      <p class="dim">Paste a Groq API key once. Everyone who plays uses it, and it can never be read back out. Model: openai/gpt-oss-20b.</p>
+      <div class="msg" id="aiState"></div>
+      <label>Groq API key (leave empty to keep the current one)</label><input id="aiKey" name="orx-k" type="password" autocomplete="new-password" data-lpignore="true" maxlength="200" placeholder="gsk_...">
+      <label>Replies per player every 10 minutes</label><input id="aiPer" type="number" min="1" max="200" value="10">
+      <label>Replies in total every 10 minutes</label><input id="aiTotal" type="number" min="1" max="5000" value="150">
+      <label><input id="aiOn" type="checkbox" checked style="width:auto"> AI talk switched on</label>
+      <div class="row"><button class="go" id="aiSave">SAVE</button><button id="aiTest">TEST IT</button><button id="aiClear">REMOVE KEY</button></div>
+      <div class="msg" id="aiMsg"></div>
+      <p class="dim">Each AI reply uses 2 writes on the free Cloudflare KV plan, which allows about 1000 writes a day, so very heavy use can hit that limit. When a limit is reached, characters answer with a short canned line instead.</p>
+    </div>
+
+    <div class="card">
       <h2>CHANGE THE MASTER PASSWORD</h2>
       <p class="dim">The master password is a secret on the Cloudflare Worker, so it is changed there: in the Cloudflare dashboard open the Worker, Settings, Variables and Secrets, and edit <code>ADMIN_MASTER</code>. Or from a terminal run <code>npx wrangler secret put ADMIN_MASTER</code>. After that the old master password stops working immediately.</p>
     </div>
@@ -81,7 +94,7 @@ async function signIn() {
   const pw = $('master').value; if (!pw) return; $('loginBtn').disabled = true; say('loginMsg', 'Checking...');
   const j = await api('/admin/list', { master: pw }); $('loginBtn').disabled = false;
   if (!j.ok) { say('loginMsg', j.error === 'wrong master password' ? 'Wrong master password.' : (j.error || 'Could not sign in.')); return; }
-  master = pw; $('master').value = ''; $('login').classList.add('hide'); $('panel').classList.remove('hide'); say('loginMsg', ''); draw(j.list);
+  master = pw; aiLoad(); $('master').value = ''; $('login').classList.add('hide'); $('panel').classList.remove('hide'); say('loginMsg', ''); draw(j.list);
 }
 function draw(list) {
   const el = $('list');
@@ -102,6 +115,11 @@ async function add() {
 }
 async function remove(id) { if (!confirm('Remove this password?')) return; const j = await api('/admin/remove', { master, id }); if (!j.ok) { say('listMsg', j.error || 'Could not remove it.'); return; } say('listMsg', 'Removed.', true); refresh(); }
 function gen() { const a = 'abcdefghjkmnpqrstuvwxyz23456789', b = crypto.getRandomValues(new Uint8Array(12)); $('newPw').value = Array.from(b, v => a[v % a.length]).join(''); }
+
+async function aiLoad() { const j = await api('/admin/ai-status', { master }); if (!j.ok) { say('aiState', j.error || ''); return; } $('aiPer').value = j.per; $('aiTotal').value = j.total; $('aiOn').checked = !!j.on; say('aiState', (j.hasKey ? 'A key is saved.' : 'No key saved yet.') + ' Used this 10 minutes: ' + j.used + ' of ' + j.total + '.', j.hasKey); }
+$('aiSave').onclick = async () => { say('aiMsg', 'Saving...'); const j = await api('/admin/ai-set', { master, key: $('aiKey').value, on: $('aiOn').checked, per: +$('aiPer').value, total: +$('aiTotal').value }); if (!j.ok) { say('aiMsg', j.error || 'Could not save.'); return; } $('aiKey').value = ''; say('aiMsg', 'Saved.', true); aiLoad(); };
+$('aiTest').onclick = async () => { say('aiMsg', 'Testing...'); const j = await api('/admin/ai-test', { master }); say('aiMsg', j.ok ? 'Works: ' + j.text : 'Failed: ' + (j.error || 'unknown'), !!j.ok); };
+$('aiClear').onclick = async () => { if (!confirm('Remove the saved key?')) return; const j = await api('/admin/ai-set', { master, clearKey: 1 }); say('aiMsg', j.ok ? 'Key removed.' : (j.error || 'Failed'), !!j.ok); aiLoad(); };
 $('loginBtn').onclick = signIn; $('master').onkeydown = e => { if (e.key === 'Enter') signIn(); };
 $('addBtn').onclick = add; $('genBtn').onclick = gen; $('refreshBtn').onclick = refresh; $('outBtn').onclick = () => { master = ''; $('panel').classList.add('hide'); $('login').classList.remove('hide'); };
 </script>
